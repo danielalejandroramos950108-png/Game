@@ -24,11 +24,36 @@ import {
   TOTAL_WEEKS,
 } from './engine';
 import {
+  calculateClientReadiness,
+  getMinSemanasForObjective,
+  getSemanaLimiteForObjective,
+  isNonCompObjective,
+  READINESS_THRESHOLD,
+  runFinalEvent,
+} from './finalEvents';
+import {
+  buildHallOfFameEntry,
+  COACH_XP_BY_TIER,
+  computeNextAct,
+  createInitialPhase3Fields,
+  createLegendClientProfiles,
+  getAllUpgradeIds,
+  getDietCostForGym,
+  getWorldRankingWithPlayer,
+  hasSpecNode,
+  hasUpgrade,
+  isFuerzaAltaUnlocked,
+  SEASON_TOTAL_WEEKS,
+  selectEthicalDilemma,
+} from './phase3';
+import {
+  ActId,
   CandidateClient,
   ChampionshipResult,
   ChampionshipTier,
   ClientArchetype,
   ClientProfile,
+  GlobalCareerMeta,
   GymEconomySummary,
   GymState,
   HiddenTrait,
@@ -94,20 +119,28 @@ export function getTechoHintLabel(hint: TechoHint): string {
   return 'Limitado';
 }
 
-export function calculateGymEconomy(gym: Pick<GymState, 'clientesActivos' | 'reputacionEntrenador'>): GymEconomySummary {
+export function calculateGymEconomy(
+  gym: Pick<GymState, 'clientesActivos' | 'reputacionEntrenador'> &
+    Partial<Pick<GymState, 'isLegendMode'>>
+): GymEconomySummary {
   const league = getLeagueForReputation(gym.reputacionEntrenador);
   const activeCount = gym.clientesActivos.filter((c) => !c.finished).length;
   const totalFees = gym.clientesActivos
     .filter((c) => !c.finished)
     .reduce((sum, c) => sum + OBJECTIVES[c.objetivoDeclarado].weeklyFee, 0);
   const sponsorIncome = league.sponsorWeekly;
-  const totalIncome = totalFees + sponsorIncome;
+  const baseTotalIncome = totalFees + sponsorIncome;
+  const legendBonusIncome = gym.isLegendMode
+    ? Math.round(baseTotalIncome * 0.1)
+    : 0;
+  const totalIncome = baseTotalIncome + legendBonusIncome;
   const baseExpense = BASE_GYM_EXPENSE;
   const extraClientExpense = Math.max(0, activeCount - 1) * EXTRA_CLIENT_EXPENSE;
   const totalExpenses = baseExpense + extraClientExpense;
   return {
     totalFees,
     sponsorIncome,
+    legendBonusIncome,
     totalIncome,
     baseExpense,
     extraClientExpense,
@@ -252,9 +285,42 @@ export function createInitialGymState(options?: {
   introSeen?: boolean;
   learnedCeilingNote?: boolean;
   rng?: () => number;
+  activeSlot?: 1 | 2 | 3;
+  globalMeta?: GlobalCareerMeta;
+  isLegendMode?: boolean;
 }): GymState {
+  const rng = options?.rng ?? Math.random;
+  const phase3 = createInitialPhase3Fields(options?.activeSlot ?? 1, options?.globalMeta);
+
+  if (options?.isLegendMode) {
+    const legendClients = createLegendClientProfiles();
+    const candidates = generateCandidateClients('mundial', 3, rng);
+    return {
+      dinero: 1200,
+      semanaGimnasio: 1,
+      reputacionEntrenador: 900,
+      clientesActivos: legendClients,
+      selectedClientId: legendClients[0].id,
+      clientesDisponibles: candidates,
+      rivales: INITIAL_RIVALS.map((r) => ({ ...r })),
+      mensajesRivales: [],
+      totalClientesGraduados: 0,
+      introSeen: true,
+      learnedCeilingNote: true,
+      lastEconomyNote: null,
+      ...phase3,
+      currentAct: 5,
+      highestActReached: 5,
+      ownedUpgrades: getAllUpgradeIds(),
+      coachXp: 120,
+      legendModeUnlocked: true,
+      isLegendMode: true,
+      seasonRepStart: 900,
+    };
+  }
+
   const dani = createDaniClient();
-  const candidates = generateCandidateClients('local', 2, options?.rng ?? Math.random);
+  const candidates = generateCandidateClients('local', 2, rng);
   return {
     dinero: 300,
     semanaGimnasio: 1,
@@ -268,6 +334,7 @@ export function createInitialGymState(options?: {
     introSeen: options?.introSeen ?? false,
     learnedCeilingNote: options?.learnedCeilingNote ?? false,
     lastEconomyNote: null,
+    ...phase3,
   };
 }
 
@@ -361,6 +428,9 @@ export function getClientAmbientSpeech(client: ClientProfile): string {
   if (client.lesionActiva) {
     return '«Perdona, míster... noté una molestia fuerte. Esta semana toca bajar revoluciones y cuidarse.»';
   }
+  if (client.isLegendary && client.legendDialogue && client.semana <= 2) {
+    return client.legendDialogue;
+  }
   if (client.isDani) {
     if (client.fatigaReal > 68) {
       return '«Bueno... me cuesta un poco arrancar por las mañanas, pero seguro que es cosa de dormir mejor.»';
@@ -380,7 +450,8 @@ export function getClientAmbientSpeech(client: ClientProfile): string {
 
 export function negotiateClientObjective(
   client: ClientProfile,
-  nextObjective: ObjectiveId
+  nextObjective: ObjectiveId,
+  gym?: Partial<Pick<GymState, 'ownedUpgrades' | 'specialization' | 'specNodesUnlocked'>>
 ): { client: ClientProfile; result: NegotiationResult } {
   const prevObj = client.objetivoActual;
   const prevIdx = getObjectiveOrderIndex(prevObj);
@@ -456,7 +527,20 @@ export function negotiateClientObjective(
       reply = arch.lowerInsultedLine;
       criterioDelta = -3;
     }
+    // Upgrade: Despacho del entrenador (+5 moral al bajar objetivo)
+    if (gym?.ownedUpgrades?.includes('despacho_entrenador')) {
+      moralDelta += 5;
+    }
     momentType = 'objective_lower';
+  }
+
+  // Specialization: Motivacional (+20% negotiation moral effect when positive or softer penalty)
+  if (gym?.specialization === 'motivacional') {
+    if (moralDelta > 0) {
+      moralDelta = Math.round(moralDelta * 1.2);
+    } else if (moralDelta < 0 && gym.specNodesUnlocked?.includes('mot_2')) {
+      moralDelta = Math.round(moralDelta * 0.8);
+    }
   }
 
   const result: NegotiationResult = {
@@ -469,32 +553,49 @@ export function negotiateClientObjective(
     tone,
   };
 
+  const nextMinSemanas = getMinSemanasForObjective(nextObjective);
+  const nextLimite = getSemanaLimiteForObjective(nextObjective);
+  const draftClient: ClientProfile = {
+    ...client,
+    objetivoActual: nextObjective,
+    moral: clamp(client.moral + moralDelta),
+    criterioScore: clamp(client.criterioScore + criterioDelta),
+    consecutiveOverCeiling:
+      nextCfg.targetValue > client.techoReal ? client.consecutiveOverCeiling : 0,
+    consecutiveUnderCeiling:
+      client.techoReal - nextCfg.targetValue >= 20 ? client.consecutiveUnderCeiling : 0,
+    lastNegotiation: result,
+    minSemanas: nextMinSemanas,
+    semanaLimiteActual: nextLimite,
+    keyMoments: [
+      ...client.keyMoments,
+      {
+        week: client.semana,
+        type: momentType,
+        title:
+          diff > 0
+            ? `Subiste el objetivo a ${nextCfg.label} (sem. ${client.semana})`
+            : `Bajaste el objetivo a ${nextCfg.label} (sem. ${client.semana})`,
+        detail:
+          nextCfg.targetValue > client.techoReal
+            ? 'Exigencia por encima de su límite natural.'
+            : 'Objetivo ajustado a su margen real.',
+      },
+    ],
+  };
+
+  const readiness = calculateClientReadiness(draftClient);
+  const listoParaEvento =
+    isNonCompObjective(nextObjective) &&
+    readiness >= READINESS_THRESHOLD &&
+    draftClient.semana >= nextMinSemanas;
+
   return {
     client: {
-      ...client,
-      objetivoActual: nextObjective,
-      moral: clamp(client.moral + moralDelta),
-      criterioScore: clamp(client.criterioScore + criterioDelta),
-      consecutiveOverCeiling:
-        nextCfg.targetValue > client.techoReal ? client.consecutiveOverCeiling : 0,
-      consecutiveUnderCeiling:
-        client.techoReal - nextCfg.targetValue >= 20 ? client.consecutiveUnderCeiling : 0,
-      lastNegotiation: result,
-      keyMoments: [
-        ...client.keyMoments,
-        {
-          week: client.semana,
-          type: momentType,
-          title:
-            diff > 0
-              ? `Subiste el objetivo a ${nextCfg.label} (sem. ${client.semana})`
-              : `Bajaste el objetivo a ${nextCfg.label} (sem. ${client.semana})`,
-          detail:
-            nextCfg.targetValue > client.techoReal
-              ? 'Exigencia por encima de su límite natural.'
-              : 'Objetivo ajustado a su margen real.',
-        },
-      ],
+      ...draftClient,
+      readiness,
+      listoParaEvento,
+      listoParaEventoSemanas: listoParaEvento ? 1 : 0,
     },
     result,
   };
@@ -516,6 +617,8 @@ function generateClientReport(params: {
   stagnationPenalty: boolean;
   followUpNote: string | null;
   economyLine: string;
+  extraScientistHint?: string | null;
+  ethicalNote?: string | null;
 }): { lines: string[]; hintTags: string[] } {
   const {
     client,
@@ -533,6 +636,8 @@ function generateClientReport(params: {
     stagnationPenalty,
     followUpNote,
     economyLine,
+    extraScientistHint,
+    ethicalNote,
   } = params;
 
   const lines: string[] = [];
@@ -541,6 +646,7 @@ function generateClientReport(params: {
   const objVal = OBJECTIVES[client.objetivoActual].targetValue;
 
   if (economyLine) lines.push(economyLine);
+  if (ethicalNote) lines.push(ethicalNote);
   if (zeroMoneyPenalty || forcedNoMoneyRest) {
     lines.push('No queda dinero. Todos tuvieron que pasar a dieta de Ahorro y bajó la moral.');
     hintTags.push('sin dinero');
@@ -574,6 +680,11 @@ function generateClientReport(params: {
     const trait =
       client.rasgosOcultos[(client.semana - 1) % client.rasgosOcultos.length];
     lines.push(HIDDEN_TRAIT_META[trait].reportHint);
+  }
+
+  if (extraScientistHint) {
+    lines.push(extraScientistHint);
+    hintTags.push('científico');
   }
 
   if (decisions.diet === 'ahorro' && !zeroMoneyPenalty) {
@@ -610,18 +721,21 @@ function generateClientReport(params: {
     hintTags.push('riesgo de molestia');
   }
 
-  // Guarantee 4 to 6 clean lines while keeping critical hints
+  // Guarantee 4 to 7 clean lines (up to 7 if scientist hint/ethical note present)
   let finalLines = lines;
-  if (finalLines.length > 6) {
+  const maxLines = extraScientistHint || ethicalNote ? 7 : 6;
+  if (finalLines.length > maxLines) {
     const pinned = finalLines.filter(
       (l) =>
         l.includes('No queda dinero') ||
         l.includes('no está listo') ||
         l.includes('pinchazo fuerte') ||
-        l.includes(arch.reportHintLine)
+        l.includes(arch.reportHintLine) ||
+        l === ethicalNote ||
+        l === extraScientistHint
     );
     const rest = finalLines.filter((l) => !pinned.includes(l));
-    finalLines = [...pinned, ...rest].slice(0, 6);
+    finalLines = [...pinned, ...rest].slice(0, maxLines);
   }
   while (finalLines.length < 4) {
     finalLines.push('Para la semana que viene toca leer cómo ha reaccionado hoy.');
@@ -643,13 +757,17 @@ export function advanceClientWeek(
 
   const econ = calculateGymEconomy(gym);
   const forcedAhorro = gym.dinero <= 0 || client.forcedAhorroNextWeek;
-  const requestedTraining: TrainingOption = client.lesionActiva ? 'descanso' : decisions.training;
+  let requestedTraining: TrainingOption = client.lesionActiva ? 'descanso' : decisions.training;
+  if (requestedTraining === 'fuerza_alta' && !isFuerzaAltaUnlocked(gym, client)) {
+    requestedTraining = 'fuerza_baja';
+  }
   const requestedDiet = forcedAhorro ? 'ahorro' : decisions.diet;
   const requestedRest = gym.dinero < 0 ? 'normal' : decisions.rest;
 
+  const dietCost = (id: string) => getDietCostForGym(gym, id, DIET_OPTIONS[id as keyof typeof DIET_OPTIONS].cost);
   const planCost =
     TRAINING_OPTIONS[requestedTraining].cost +
-    DIET_OPTIONS[requestedDiet].cost +
+    dietCost(requestedDiet) +
     REST_OPTIONS[requestedRest].cost;
 
   const forcedNoMoneyRest = gym.dinero < 0 || planCost > gym.dinero + Math.max(0, econ.totalIncome);
@@ -664,9 +782,9 @@ export function advanceClientWeek(
   const rCfg = REST_OPTIONS[effectiveRest];
   const objCfg = OBJECTIVES[client.objetivoActual];
 
-  const incomeReceived = forcedNoMoneyRest ? 0 : econ.totalFees + econ.sponsorIncome;
+  const incomeReceived = forcedNoMoneyRest ? 0 : econ.totalIncome;
   const expensesPaid = forcedNoMoneyRest ? BASE_GYM_EXPENSE : econ.totalExpenses;
-  const totalPlanCost = tCfg.cost + dCfg.cost + rCfg.cost;
+  const totalPlanCost = tCfg.cost + dietCost(effectiveDiet) + rCfg.cost;
   const nextDinero = Math.max(0, gym.dinero + incomeReceived - expensesPaid - totalPlanCost);
   const zeroMoneyPenalty = forcedNoMoneyRest || gym.dinero === 0 || nextDinero === 0;
 
@@ -713,7 +831,31 @@ export function advanceClientWeek(
     fuerzaDelta += 1;
   }
   if (traits.has('se_desmoraliza_con_derrotas') && moralDelta < 0) {
-    moralDelta -= 2;
+    moralDelta -= hasSpecNode(gym, 'mot_4') ? 1 : 2;
+  }
+
+  // Specialization branch passives & nodes
+  if (gym.specialization === 'cientifico') {
+    if (effectiveTraining === 'volumen' || effectiveTraining === 'fuerza_alta') {
+      const mult = hasSpecNode(gym, 'cie_2') ? 1.15 : 1.1;
+      if (musculoDelta > 0) musculoDelta = Math.round(musculoDelta * mult);
+      if (fuerzaDelta > 0) fuerzaDelta = Math.round(fuerzaDelta * mult);
+    }
+    if (hasSpecNode(gym, 'cie_3') && fatigaDelta > 0) fatigaDelta = Math.max(0, fatigaDelta - 2);
+    if (hasSpecNode(gym, 'cie_4')) riesgoDelta -= 2;
+  } else if (gym.specialization === 'motivacional') {
+    if (moralDelta > 0) {
+      moralDelta = Math.round(moralDelta * (hasSpecNode(gym, 'mot_1') ? 1.15 : 1.1));
+    }
+  } else if (gym.specialization === 'agresivo') {
+    if (traits.has('se_motiva_con_presion')) {
+      const mult = hasSpecNode(gym, 'agr_1') ? 1.2 : 1.15;
+      if (musculoDelta > 0) musculoDelta = Math.round(musculoDelta * mult);
+      if (fuerzaDelta > 0) fuerzaDelta = Math.round(fuerzaDelta * mult);
+    }
+    if (hasSpecNode(gym, 'agr_2') && effectiveTraining === 'fuerza_alta') fuerzaDelta += 1;
+    if (hasSpecNode(gym, 'agr_3') && effectiveTraining === 'volumen') musculoDelta += 1;
+    if (riesgoDelta > 0) riesgoDelta = Math.round(riesgoDelta * 1.1);
   }
 
   // Archetype nuances
@@ -725,8 +867,13 @@ export function advanceClientWeek(
     fatigaDelta += 3;
   }
 
+  // Upgrade: Zona de recuperación (-20% fatiga gain)
+  if (hasUpgrade(gym, 'zona_recuperacion') && fatigaDelta > 0) {
+    fatigaDelta = Math.round(fatigaDelta * 0.8);
+  }
+
   if (zeroMoneyPenalty) {
-    moralDelta -= 5;
+    moralDelta -= hasSpecNode(gym, 'mot_3') ? 3 : 5;
   }
 
   // Over/under ceiling rules
@@ -776,7 +923,8 @@ export function advanceClientWeek(
   if (consecutiveHighFatigue >= 2 && !forcedRest) {
     injuryTriggered = true;
     nextLesionActiva = true;
-    fuerzaDelta -= 10;
+    // Upgrade: Sala de fisioterapia reduces injury fuerza loss from -10 to -5
+    fuerzaDelta -= hasUpgrade(gym, 'sala_fisioterapia') ? 5 : 10;
     moralDelta -= 15;
     nextRiesgo = clamp(nextRiesgo + 15);
     criterioDelta -= 10;
@@ -817,7 +965,16 @@ export function advanceClientWeek(
     ? 'Sin caja suficiente: semana de descanso sin ingresos.'
     : `Balance semanal del gimnasio: +${incomeReceived} ingresos (cuotas${
         econ.sponsorIncome > 0 ? ` + patrocinador ${econ.sponsorIncome}` : ''
-      }) − ${expensesPaid} gastos.`;
+      }${econ.legendBonusIncome > 0 ? ` + leyenda ${econ.legendBonusIncome}` : ''}) − ${expensesPaid} gastos.`;
+
+  const extraScientistHint =
+    gym.specialization === 'cientifico'
+      ? nextFatiga > 60
+        ? 'Lectura científica: su recuperación interna pide una semana suave pronto.'
+        : nextRiesgo > 50
+        ? 'Lectura científica: la carga articular está subiendo más rápido que la adaptación.'
+        : 'Lectura científica: relación estímulo-recuperación estable para seguir progresando.'
+      : null;
 
   const report = generateClientReport({
     client,
@@ -839,6 +996,8 @@ export function advanceClientWeek(
     stagnationPenalty,
     followUpNote: client.pendingEventFollowUp,
     economyLine,
+    extraScientistHint,
+    ethicalNote: gym.pendingEthicalReportNote,
   });
 
   const record: WeeklyRecord = {
@@ -876,6 +1035,11 @@ export function advanceClientWeek(
     pendingEvent = NARRATIVE_EVENTS[client.semana];
   }
 
+  const isNonComp = isNonCompObjective(client.objetivoActual);
+  const minSemanas = client.minSemanas ?? getMinSemanasForObjective(client.objetivoActual);
+  const semanaLimite =
+    client.semanaLimiteActual ?? getSemanaLimiteForObjective(client.objetivoActual);
+
   let updatedClient: ClientProfile = {
     ...client,
     musculo: nextMusculo,
@@ -897,6 +1061,21 @@ export function advanceClientWeek(
     pendingEvent,
     pendingEventFollowUp: null,
     forcedAhorroNextWeek: false,
+    minSemanas,
+    semanaLimiteActual: semanaLimite,
+  };
+
+  const nextReadiness = calculateClientReadiness(updatedClient);
+  const isNowReadyForEvent =
+    isNonComp && nextReadiness >= READINESS_THRESHOLD && nextWeek >= minSemanas;
+  const nextListoSemanas = isNowReadyForEvent
+    ? (client.listoParaEvento ? (client.listoParaEventoSemanas ?? 0) + 1 : 1)
+    : 0;
+  updatedClient = {
+    ...updatedClient,
+    readiness: nextReadiness,
+    listoParaEvento: isNowReadyForEvent,
+    listoParaEventoSemanas: nextListoSemanas,
   };
 
   let nextRep = gym.reputacionEntrenador;
@@ -904,44 +1083,122 @@ export function advanceClientWeek(
     ...r,
     reputation: clamp(r.reputation + (rng() < 0.45 ? 8 : 3), 0, 1000),
   }));
+  let nextWorldRanking = gym.worldRanking.map((w) => ({
+    ...w,
+    reputation: clamp(w.reputation + (rng() < 0.25 ? 2 : 0), 500, 1000),
+  }));
   let nextMensajes = gym.mensajesRivales;
   let nextGraduados = gym.totalClientesGraduados;
+  let nextCoachXp = gym.coachXp;
+  let nextChampionships = gym.championshipsWon;
+  let nextSeasonChampionships = gym.seasonChampionships;
+  let nextSeasonClients = gym.seasonClientsCount;
+  let nextBestClient = gym.bestClientSoFar;
+  let nextWorldTitleWon = gym.worldTitleWon;
+  let nextLegendUnlocked = gym.legendModeUnlocked;
+  let nextLegendRecord = {
+    ...gym.legendRecord,
+    bestClients: [...gym.legendRecord.bestClients],
+  };
+  let nextHallOfFame = [...gym.hallOfFame];
+  let nextHofRecorded = gym.hallOfFameRecorded;
+  let nextSelectedIntComp = gym.selectedInternationalComp;
+  let nextPendingIntComp = gym.pendingInternationalComp;
+  let nextIntCompClientId = gym.internationalCompClientId;
+  let highRiskEliminatedPenalty = false;
+  let lastFinishedTier: ChampionshipTier | undefined;
 
-  if (client.semana >= TOTAL_WEEKS) {
+  // Trigger international competition card before week 12 in Act 4+ (Continental/Mundial)
+  if (
+    !isNonComp &&
+    gym.currentAct >= 4 &&
+    client.semana === 10 &&
+    !gym.selectedInternationalComp &&
+    !gym.pendingInternationalComp
+  ) {
+    nextPendingIntComp = true;
+    nextIntCompClientId = client.id;
+  }
+
+  if (!isNonComp && client.semana >= TOTAL_WEEKS) {
     const randomFactor = Math.floor(rng() * 7) - 3;
+    let peakBonus = 0;
+    if (hasSpecNode(gym, 'cie_5')) peakBonus += 3;
+    if (hasSpecNode(gym, 'agr_4') && !updatedClient.lesionActiva) peakBonus += 2;
+    if (hasSpecNode(gym, 'agr_5') && updatedClient.moral > 65) peakBonus += 4;
+    const moralPeak = hasSpecNode(gym, 'mot_5') ? clamp(updatedClient.moral + 3) : updatedClient.moral;
+
     const baseScore = Math.round(
       (updatedClient.fuerza +
         updatedClient.musculo +
         (100 - updatedClient.grasa) +
-        updatedClient.moral) /
+        moralPeak) /
         4
     );
-    const score = clamp(baseScore + randomFactor, 0, 100);
+    const score = clamp(baseScore + randomFactor + peakBonus, 0, 100);
+
+    // International competition: mediatica raises threshold by +5
+    const thresholdShift = gym.selectedInternationalComp === 'mediatica' ? 5 : 0;
 
     let tier: ChampionshipTier = 'Eliminado';
     let headline = 'Eliminado';
     let emotionalText = `${updatedClient.nombre} no pasó el corte, pero el aprendizaje queda para el próximo cliente.`;
     let gymSaved = false;
 
-    if (score >= CHAMPION_THRESHOLD) {
+    if (score >= CHAMPION_THRESHOLD + thresholdShift) {
       tier = 'Campeón';
       headline = 'Campeón';
       emotionalText = `${updatedClient.nombre} levanta el trofeo y el nombre de El Gimnasio del Viejo resuena en toda la liga.`;
       gymSaved = true;
-    } else if (score >= PODIO_THRESHOLD) {
+    } else if (score >= PODIO_THRESHOLD + thresholdShift) {
       tier = 'Podio';
       headline = 'Podio';
       emotionalText = `Gran podio de ${updatedClient.nombre}. El gimnasio gana respeto y nuevos vecinos se acercan a preguntar.`;
       gymSaved = true;
-    } else if (score >= TOP8_THRESHOLD) {
+    } else if (score >= TOP8_THRESHOLD + thresholdShift) {
       tier = 'Top 8';
       headline = 'Top 8';
       emotionalText = `${updatedClient.nombre} peleó hasta el final y cerró un digno Top 8.`;
     }
 
-    const reputationEarned = REPUTATION_BY_TIER[tier];
+    lastFinishedTier = tier;
+
+    let reputationEarned = REPUTATION_BY_TIER[tier];
+    if (gym.selectedInternationalComp === 'viaje' && (tier === 'Podio' || tier === 'Campeón')) {
+      reputationEarned *= 2;
+    }
+    if (gym.selectedInternationalComp === 'alto_riesgo') {
+      if (tier === 'Campeón') reputationEarned += 20;
+      if (tier === 'Eliminado') highRiskEliminatedPenalty = true;
+    }
+    nextSelectedIntComp = null;
+    nextIntCompClientId = null;
+
     nextRep = clamp(gym.reputacionEntrenador + reputationEarned, 0, 1000);
     nextGraduados += 1;
+    nextSeasonClients += 1;
+    nextCoachXp += COACH_XP_BY_TIER[tier];
+
+    if (tier === 'Campeón') {
+      nextChampionships += 1;
+      nextSeasonChampionships += 1;
+      nextLegendRecord.totalChampionships += 1;
+      if (gym.currentAct >= 5 || nextRep >= 900) {
+        nextWorldTitleWon = true;
+        nextLegendUnlocked = true;
+      }
+    }
+    nextLegendRecord.totalReputationEarned += reputationEarned;
+
+    if (!nextBestClient || score > nextBestClient.score) {
+      nextBestClient = { name: updatedClient.nombre, score, tier };
+    }
+    nextLegendRecord.bestClients = [
+      ...nextLegendRecord.bestClients,
+      { name: updatedClient.nombre, score, tier },
+    ]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5);
 
     const finalResult: ChampionshipResult = {
       score,
@@ -970,7 +1227,7 @@ export function advanceClientWeek(
             ? `Supiste leer a ${updatedClient.nombre} (${ARCHETYPES[updatedClient.arquetipo].label}) y respetaste sus límites.`
             : `Varias señales de ${updatedClient.nombre} quedaron sin atender durante las 12 semanas.`,
         keyMoments: updatedClient.keyMoments.slice(-5),
-        retryNote: `${updatedClient.nombre} tenía techo_real de ${updatedClient.techoReal}. Sumaste +${reputationEarned} de reputación.`,
+        retryNote: `${updatedClient.nombre} tenía techo_real de ${updatedClient.techoReal}. Sumaste +${reputationEarned} de reputación y +${COACH_XP_BY_TIER[tier]} XP.`,
         revealedTraits: updatedClient.rasgosOcultos,
       },
     };
@@ -996,26 +1253,103 @@ export function advanceClientWeek(
     ].slice(0, 12);
   }
 
-  // Apply roster update; if dinero hit 0, ALL active clients suffer moral -5 and forced Ahorro next week
+  // Apply roster update; zeroMoneyPenalty or highRiskEliminatedPenalty affects all active clients
   const nextClients = gym.clientesActivos.map((c, idx) => {
     if (idx === clientIdx) return updatedClient;
-    if (zeroMoneyPenalty && !c.finished) {
-      return {
-        ...c,
-        moral: clamp(c.moral - 5),
-        forcedAhorroNextWeek: true,
-      };
+    if (c.finished) return c;
+    let moral = c.moral;
+    let forcedNext = c.forcedAhorroNextWeek;
+    if (zeroMoneyPenalty) {
+      moral = clamp(moral - 5);
+      forcedNext = true;
     }
-    return c;
+    if (highRiskEliminatedPenalty) {
+      moral = clamp(moral - 10);
+    }
+    return moral === c.moral && forcedNext === c.forcedAhorroNextWeek
+      ? c
+      : { ...c, moral, forcedAhorroNextWeek: forcedNext };
   });
 
-  // Generate 1-2 fresh candidate clients each week (cap available list at 6)
+  // Compute Act advancement and transition modal
+  const nextAct = computeNextAct(
+    {
+      currentAct: gym.currentAct,
+      reputacionEntrenador: nextRep,
+      clientesActivos: nextClients,
+    },
+    lastFinishedTier
+  );
+  const triggeredTransition =
+    nextAct > gym.highestActReached ? nextAct : gym.pendingActTransition;
+  const nextHighestAct = Math.max(gym.highestActReached, nextAct) as ActId;
+
+  // Record Hall of Fame entry once upon reaching Mundial league
+  if (nextAct === 5 && !nextHofRecorded && lastFinishedTier) {
+    nextHallOfFame = [
+      buildHallOfFameEntry({
+        ...gym,
+        currentAct: nextAct,
+        reputacionEntrenador: nextRep,
+        championshipsWon: nextChampionships,
+        bestClientSoFar: nextBestClient,
+      }),
+      ...nextHallOfFame,
+    ].slice(0, 20);
+    nextHofRecorded = true;
+    nextLegendRecord.runsCompleted += 1;
+  }
+
+  // Ethical dilemmas every 2 weeks starting in Act 3
+  const nextWeeksSinceDilemma = nextAct >= 3 ? gym.weeksSinceEthicalDilemma + 1 : 0;
+  const candidateDilemma = selectEthicalDilemma(
+    {
+      currentAct: nextAct,
+      weeksSinceEthicalDilemma: nextWeeksSinceDilemma,
+      ethicalDilemmasSeen: gym.ethicalDilemmasSeen,
+      pendingEthicalDilemma: gym.pendingEthicalDilemma,
+    },
+    rng
+  );
+
+  // Repeating 24-week seasons in Act 5
+  let nextSeasonNumber = gym.seasonNumber;
+  let nextSeasonWeek = gym.seasonWeek;
+  let nextSeasonRepStart = gym.seasonRepStart;
+  let nextPendingSeasonSummary = gym.pendingSeasonSummary;
+
+  if (nextAct >= 5) {
+    nextSeasonWeek += 1;
+    if (nextSeasonWeek > SEASON_TOTAL_WEEKS) {
+      const rankInfo = getWorldRankingWithPlayer({
+        worldRanking: nextWorldRanking,
+        reputacionEntrenador: nextRep,
+        isLegendMode: gym.isLegendMode,
+      });
+      nextPendingSeasonSummary = {
+        seasonNumber: gym.seasonNumber,
+        clientsCoached: nextSeasonClients,
+        championships: nextSeasonChampionships,
+        reputationGained: Math.max(0, nextRep - gym.seasonRepStart),
+        upgradesOwned: gym.ownedUpgrades.length,
+        worldRank: rankInfo.playerRank,
+      };
+      nextSeasonNumber += 1;
+      nextSeasonWeek = 1;
+      nextSeasonClients = 0;
+      nextSeasonChampionships = 0;
+      nextSeasonRepStart = nextRep;
+    }
+  }
+
+  // Generate 1-2 fresh candidate clients each week (+1 with Marketing del gimnasio)
   const newLeague = getLeagueForReputation(nextRep);
-  const newCount = rng() < 0.5 ? 1 : 2;
+  const baseCount = rng() < 0.5 ? 1 : 2;
+  const newCount = baseCount + (hasUpgrade(gym, 'marketing_gimnasio') ? 1 : 0);
   const incomingCandidates = generateCandidateClients(newLeague.id, newCount, rng);
   const mergedCandidates = [...incomingCandidates, ...gym.clientesDisponibles].slice(0, 6);
 
-  return {
+  const resultGym: GymState = {
     ...gym,
     dinero: nextDinero,
     semanaGimnasio: gym.semanaGimnasio + 1,
@@ -1027,7 +1361,38 @@ export function advanceClientWeek(
     totalClientesGraduados: nextGraduados,
     learnedCeilingNote: gym.learnedCeilingNote || updatedClient.finished,
     lastEconomyNote: economyLine,
+    currentAct: nextAct,
+    highestActReached: nextHighestAct,
+    pendingActTransition: triggeredTransition,
+    coachXp: nextCoachXp,
+    worldRanking: nextWorldRanking,
+    hallOfFame: nextHallOfFame,
+    pendingEthicalDilemma: candidateDilemma ?? gym.pendingEthicalDilemma,
+    weeksSinceEthicalDilemma: candidateDilemma ? 0 : nextWeeksSinceDilemma,
+    pendingEthicalReportNote: null,
+    pendingInternationalComp: nextPendingIntComp,
+    selectedInternationalComp: nextSelectedIntComp,
+    internationalCompClientId: nextIntCompClientId,
+    legendModeUnlocked: nextLegendUnlocked,
+    legendRecord: nextLegendRecord,
+    championshipsWon: nextChampionships,
+    bestClientSoFar: nextBestClient,
+    seasonNumber: nextSeasonNumber,
+    seasonWeek: nextSeasonWeek,
+    seasonClientsCount: nextSeasonClients,
+    seasonChampionships: nextSeasonChampionships,
+    seasonRepStart: nextSeasonRepStart,
+    pendingSeasonSummary: nextPendingSeasonSummary,
+    hallOfFameRecorded: nextHofRecorded,
+    worldTitleWon: nextWorldTitleWon,
   };
+
+  // Non-competitive objective hitting semana_limite_actual auto-runs forced final event (-20%)
+  if (isNonComp && client.semana >= semanaLimite) {
+    return runFinalEvent(resultGym, client.id, true);
+  }
+
+  return resultGym;
 }
 
 export function resolveClientEvent(

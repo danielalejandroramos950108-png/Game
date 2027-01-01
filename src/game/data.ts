@@ -1,19 +1,32 @@
 import {
+  ActConfig,
+  ActId,
   ArchetypeConfig,
   ClientArchetype,
   DietConfig,
   DietOption,
+  EthicalDilemma,
+  FinalEventDefinition,
+  GymUpgradeConfig,
+  GymUpgradeId,
   HiddenTrait,
+  InternationalCompConfig,
+  InternationalCompType,
   LabPersonality,
   LeagueConfig,
+  LegendClientTemplate,
   NarrativeEvent,
+  NonCompObjectiveId,
   ObjectiveConfig,
   ObjectiveId,
   RestConfig,
   RestOption,
   RivalCoach,
+  SpecializationBranch,
+  SpecializationBranchConfig,
   TrainingConfig,
   TrainingOption,
+  WorldCoachEntry,
 } from './types';
 
 export const TRAINING_OPTIONS: Record<TrainingOption, TrainingConfig> = {
@@ -527,9 +540,9 @@ export const LEAGUES: LeagueConfig[] = [
     label: 'Mundial',
     minRep: 900,
     maxRep: 1000,
-    maxClients: 5,
+    maxClients: 6,
     sponsorWeekly: 100,
-    unlockSummary: 'Élite del culturismo y la fuerza.',
+    unlockSummary: 'Hasta 6 clientes activos · Élite del culturismo y la fuerza.',
   },
 ];
 
@@ -731,3 +744,611 @@ export const LAB_PERSONALITIES: {
     fatiguePenalty: 1.25,
   },
 ];
+
+// ============================================================
+// PHASE 3: CAREER ACTS, UPGRADES, SPECIALIZATIONS, WORLD RANKING,
+// INTERNATIONAL COMPETITIONS, ETHICAL DILEMMAS, LEGEND CLIENTS
+// ============================================================
+
+export const ACTS: Record<ActId, ActConfig> = {
+  1: {
+    id: 1,
+    title: 'Acto 1 — El gimnasio del viejo',
+    leagueId: 'local',
+    maxClients: 3,
+    placeholderLabel: 'Sala pequeña de barrio · Hierro oxidado y un espejo gastado',
+    placeholderBg: 'bg-[#211b1b] border-[#4b3131]',
+    story:
+      'La persiana metálica chirría al subir. Solo queda Dani, una pizarra vieja y las cuentas apretadas. Antes de soñar con grandes tarimas, toca demostrar que sabes escuchar a un cliente real.',
+    newArchetypes: 'Base local (Dani y veteranos del barrio)',
+    newLeague: 'Liga Local',
+    newRival: 'Primeros ojos puestos en el barrio',
+    newMechanic: 'Ciclo de 12 semanas, lectura de pistas y caja compartida.',
+  },
+  2: {
+    id: 2,
+    title: 'Acto 2 — El gimnasio crece',
+    leagueId: 'regional',
+    maxClients: 3,
+    placeholderLabel: 'Gimnasio con nuevos bancos y una primera fila de clientes',
+    placeholderBg: 'bg-[#1c222a] border-[#35465c]',
+    story:
+      'El viejo estaría orgulloso. Tu gimnasio ya no es solo el local de la esquina donde nadie entraba. Empieza a venir gente que quiere resultados de verdad. Algunos con más ganas que cabeza. Es hora de demostrar que no fue suerte.',
+    newArchetypes: 'Oficinista quemado, Adolescente ansioso',
+    newLeague: 'Liga Regional',
+    newRival: 'El Profe Torres',
+    newMechanic: 'Mejoras del gimnasio y crecimiento de plantilla.',
+  },
+  3: {
+    id: 3,
+    title: 'Acto 3 — Escenario nacional',
+    leagueId: 'nacional',
+    maxClients: 4,
+    placeholderLabel: 'Focos de campeonato nacional · Tarima y prensa en la grada',
+    placeholderBg: 'bg-[#261b26] border-[#543754]',
+    story:
+      'Ya no entrenas para el barrio. Ahora tu nombre aparece en los foros, en las revistas, en la boca de otros entrenadores. Y con la fama llegan los problemas de verdad: los atajos, la presión, los que quieren ganar a cualquier precio.',
+    newArchetypes: 'Influencer confiado',
+    newLeague: 'Liga Nacional (+100 patroc./sem)',
+    newRival: "Dr. Vargas y Marta 'La Furia'",
+    newMechanic: 'Árbol de Especialización y Dilemas éticos cada 2 semanas.',
+  },
+  4: {
+    id: 4,
+    title: 'Acto 4 — Circuito internacional',
+    leagueId: 'continental',
+    maxClients: 5,
+    placeholderLabel: 'Pasaporte sellado · Pabellón continental lleno de banderas',
+    placeholderBg: 'bg-[#1b2422] border-[#35524b]',
+    story:
+      'El avión despega. Atrás queda el gimnasio del viejo, pero algo de aquel olor a hierro oxidado va contigo. Ahora te enfrentas a los mejores del continente. Aquí nadie perdona un error.',
+    newArchetypes: 'Ex-atleta lesionado',
+    newLeague: 'Liga Continental',
+    newRival: 'Sofía Mediática',
+    newMechanic: 'Ranking Mundial Top 20 y Competiciones Internacionales.',
+  },
+  5: {
+    id: 5,
+    title: 'Acto 5 — Top mundial',
+    leagueId: 'mundial',
+    maxClients: 6,
+    placeholderLabel: 'Final Mundial · Estadio repleto bajo foco cenital carmesí',
+    placeholderBg: 'bg-[#2b1515] border-[#7c2626]',
+    story:
+      'La sala está en silencio. Los focos iluminan el escenario. Tu cliente te mira desde arriba. No importa lo que pase en los próximos minutos: ya eres parte de la historia de este deporte.',
+    newArchetypes: 'Todos los arquetipos desbloqueados',
+    newLeague: 'Liga Mundial (máx. 6 clientes)',
+    newRival: 'Campeón Mundial — Viktor Kovács',
+    newMechanic: 'Temporada Mundial (24 semanas) y desbloqueo de Modo Leyenda.',
+  },
+};
+
+export const ACT_LIST: ActConfig[] = [ACTS[1], ACTS[2], ACTS[3], ACTS[4], ACTS[5]];
+
+export const GYM_UPGRADES: Record<GymUpgradeId, GymUpgradeConfig> = {
+  sala_pesas_ampliada: {
+    id: 'sala_pesas_ampliada',
+    name: 'Sala de pesas ampliada',
+    cost: 500,
+    effectLabel: 'Desbloquea Fuerza alta (>60)',
+    description:
+      'Nuevas jaulas y discos calibrados. Habilita «Fuerza alta» para clientes con alto potencial.',
+  },
+  zona_recuperacion: {
+    id: 'zona_recuperacion',
+    name: 'Zona de recuperación',
+    cost: 400,
+    effectLabel: '-20% fatiga acumulada',
+    description:
+      'Baño de contraste y camillas básicas. Reduce un 20% la ganancia de fatiga para toda la plantilla.',
+  },
+  cocina_gimnasio: {
+    id: 'cocina_gimnasio',
+    name: 'Cocina del gimnasio',
+    cost: 600,
+    effectLabel: '-10 pesos Alta proteína',
+    description:
+      'Preparación propia de tápers y comida limpia. Baja el coste semanal de «Alta proteína» en 10 pesos.',
+  },
+  despacho_entrenador: {
+    id: 'despacho_entrenador',
+    name: 'Despacho del entrenador',
+    cost: 300,
+    effectLabel: '+5 moral al bajar objetivo',
+    description:
+      'Un espacio tranquilo para hablar sin ruido. Añade +5 moral cuando bajas el objetivo en «Hablar con cliente».',
+  },
+  sala_fisioterapia: {
+    id: 'sala_fisioterapia',
+    name: 'Sala de fisioterapia',
+    cost: 800,
+    effectLabel: 'Lesión: fuerza -5 (vs -10)',
+    description:
+      'Atención inmediata a sobrecargas. Reduce a la mitad la pérdida de fuerza si un cliente se lesiona.',
+  },
+  marketing_gimnasio: {
+    id: 'marketing_gimnasio',
+    name: 'Marketing del gimnasio',
+    cost: 700,
+    effectLabel: '+1 candidato/semana',
+    description:
+      'Cartelería, fotos serias y boca a boca organizado. Atrae +1 candidato extra cada semana y potencia competiciones mediáticas.',
+  },
+};
+
+export const GYM_UPGRADE_LIST: GymUpgradeConfig[] = Object.values(GYM_UPGRADES);
+
+export const SPECIALIZATION_BRANCHES: Record<
+  SpecializationBranch,
+  SpecializationBranchConfig
+> = {
+  cientifico: {
+    id: 'cientifico',
+    name: 'Científico',
+    summary: 'Control de cargas, informes precisos y progresión medida.',
+    corePassive: '1 pista extra por informe y +10% progreso en Volumen / Fuerza alta.',
+    nodes: [
+      {
+        id: 'cie_1',
+        branch: 'cientifico',
+        tier: 1,
+        name: 'Registro de cargas',
+        xpCost: 30,
+        description: 'Añade una observación extra en cada informe semanal.',
+      },
+      {
+        id: 'cie_2',
+        branch: 'cientifico',
+        tier: 2,
+        name: 'Sobrecarga progresiva',
+        xpCost: 45,
+        description: '+10% progreso de músculo y fuerza en Volumen y Fuerza alta.',
+      },
+      {
+        id: 'cie_3',
+        branch: 'cientifico',
+        tier: 3,
+        name: 'Periodización ondulante',
+        xpCost: 60,
+        description: 'Reduce la fatiga acumulada en semanas exigentes (-2).',
+      },
+      {
+        id: 'cie_4',
+        branch: 'cientifico',
+        tier: 4,
+        name: 'Análisis biomecánico',
+        xpCost: 80,
+        description: 'Disminuye el riesgo de lesión en -2 por semana.',
+      },
+      {
+        id: 'cie_5',
+        branch: 'cientifico',
+        tier: 5,
+        name: 'Protocolo de pico',
+        xpCost: 110,
+        description: '+3 puntos extra en la puntuación final de campeonato.',
+      },
+    ],
+  },
+  motivacional: {
+    id: 'motivacional',
+    name: 'Motivacional',
+    summary: 'Gestión humana, confianza en el vestuario y objetivos realistas.',
+    corePassive: '+10% ganancia de moral y +20% éxito/beneficio en negociaciones.',
+    nodes: [
+      {
+        id: 'mot_1',
+        branch: 'motivacional',
+        tier: 1,
+        name: 'Escucha activa',
+        xpCost: 30,
+        description: '+10% en cualquier ganancia semanal de moral.',
+      },
+      {
+        id: 'mot_2',
+        branch: 'motivacional',
+        tier: 2,
+        name: 'Pacto claro',
+        xpCost: 45,
+        description: '+20% mejor resultado moral al negociar objetivos.',
+      },
+      {
+        id: 'mot_3',
+        branch: 'motivacional',
+        tier: 3,
+        name: 'Vestuario unido',
+        xpCost: 60,
+        description: 'Amortigua las caídas de moral por falta de dinero (+2).',
+      },
+      {
+        id: 'mot_4',
+        branch: 'motivacional',
+        tier: 4,
+        name: 'Resiliencia mental',
+        xpCost: 80,
+        description: 'Suaviza la penalización de clientes que se desmoralizan.',
+      },
+      {
+        id: 'mot_5',
+        branch: 'motivacional',
+        tier: 5,
+        name: 'Confianza inquebrantable',
+        xpCost: 110,
+        description: '+3 moral extra antes de competir en la semana 12.',
+      },
+    ],
+  },
+  agresivo: {
+    id: 'agresivo',
+    name: 'Agresivo',
+    summary: 'Máxima exigencia bajo presión para arrancar marcas límite.',
+    corePassive: '+15% progreso si se motiva con presión.',
+    drawback: '+10% riesgo de lesión.',
+    nodes: [
+      {
+        id: 'agr_1',
+        branch: 'agresivo',
+        tier: 1,
+        name: 'Mentalidad de hierro',
+        xpCost: 30,
+        description: '+15% progreso en clientes que se motivan con presión.',
+      },
+      {
+        id: 'agr_2',
+        branch: 'agresivo',
+        tier: 2,
+        name: 'Última repetición',
+        xpCost: 45,
+        description: '+1 fuerza adicional en semanas de Fuerza alta.',
+      },
+      {
+        id: 'agr_3',
+        branch: 'agresivo',
+        tier: 3,
+        name: 'Ritmo de competición',
+        xpCost: 60,
+        description: '+1 músculo adicional en semanas de Volumen.',
+      },
+      {
+        id: 'agr_4',
+        branch: 'agresivo',
+        tier: 4,
+        name: 'Templado en crisis',
+        xpCost: 80,
+        description: '+2 puntos en la evaluación final si no hubo lesión.',
+      },
+      {
+        id: 'agr_5',
+        branch: 'agresivo',
+        tier: 5,
+        name: 'Todo o nada',
+        xpCost: 110,
+        description: '+4 puntos en competición si la moral supera 65.',
+      },
+    ],
+  },
+};
+
+export const SPECIALIZATION_LIST: SpecializationBranchConfig[] = [
+  SPECIALIZATION_BRANCHES.cientifico,
+  SPECIALIZATION_BRANCHES.motivacional,
+  SPECIALIZATION_BRANCHES.agresivo,
+];
+
+export const WORLD_RANKING_SEED: WorldCoachEntry[] = [
+  {
+    id: 'world_1',
+    name: 'Viktor Kovács',
+    country: 'Hungría',
+    styleLabel: 'Científico',
+    reputation: 980,
+    isChampion: true,
+    bio: 'Tres veces campeón mundial. Ex-halterófilo reconvertido en estratega frío que planifica cada microciclo al milímetro.',
+    scoreToBeat: 82,
+  },
+  { id: 'world_2', name: 'Keiko Takahashi', country: 'Japón', styleLabel: 'Científico', reputation: 945 },
+  { id: 'world_3', name: 'Marcus Hale', country: 'EE. UU.', styleLabel: 'Agresivo', reputation: 920 },
+  { id: 'world_4', name: 'Helena Lindqvist', country: 'Suecia', styleLabel: 'Motivacional', reputation: 895 },
+  { id: 'world_5', name: 'Mateo Santoro', country: 'Italia', styleLabel: 'Mediático', reputation: 870 },
+  { id: 'world_6', name: 'Dmitri Volkov', country: 'Rusia', styleLabel: 'Agresivo', reputation: 850 },
+  { id: 'world_7', name: 'Camila Ferreira', country: 'Brasil', styleLabel: 'Motivacional', reputation: 830 },
+  { id: 'world_8', name: 'Jean-Luc Moreau', country: 'Francia', styleLabel: 'Científico', reputation: 810 },
+  { id: 'world_9', name: 'Amina Haddad', country: 'Marruecos', styleLabel: 'Motivacional', reputation: 790 },
+  { id: 'world_10', name: 'Liam O’Connor', country: 'Irlanda', styleLabel: 'Agresivo', reputation: 770 },
+  { id: 'world_11', name: 'Sofía Mediática', country: 'España', styleLabel: 'Mediático', reputation: 750 },
+  { id: 'world_12', name: 'Tomasz Nowak', country: 'Polonia', styleLabel: 'Agresivo', reputation: 735 },
+  { id: 'world_13', name: 'Nuria Castellanos', country: 'México', styleLabel: 'Motivacional', reputation: 720 },
+  { id: 'world_14', name: 'Arjun Mehta', country: 'India', styleLabel: 'Científico', reputation: 705 },
+  { id: 'world_15', name: 'Klara Weber', country: 'Alemania', styleLabel: 'Científico', reputation: 690 },
+  { id: 'world_16', name: 'Bruno Alencar', country: 'Brasil', styleLabel: 'Mediático', reputation: 675 },
+  { id: 'world_17', name: 'Samuel Boateng', country: 'Ghana', styleLabel: 'Agresivo', reputation: 660 },
+  { id: 'world_18', name: 'Valeria Paredes', country: 'Argentina', styleLabel: 'Motivacional', reputation: 645 },
+  { id: 'world_19', name: 'El Profe Torres', country: 'España', styleLabel: 'Motivacional', reputation: 630 },
+  { id: 'world_20', name: 'Dr. Vargas', country: 'Colombia', styleLabel: 'Científico', reputation: 615 },
+];
+
+export const INTERNATIONAL_COMPS: Record<InternationalCompType, InternationalCompConfig> = {
+  viaje: {
+    id: 'viaje',
+    name: 'Competición con viaje',
+    entryCost: 150,
+    summary: 'Inscripción y billetes fuera del país para buscar puntos grandes.',
+    riskNote: 'Cuesta 150 pesos por adelantado.',
+    rewardNote: 'Dobles puntos de reputación si alcanzas Podio o mejor.',
+  },
+  mediatica: {
+    id: 'mediatica',
+    name: 'Competición mediática',
+    entryCost: 0,
+    summary: 'Cámaras, focos y público internacional exigente.',
+    riskNote: 'Sube la exigencia de puntuación (+5).',
+    rewardNote: 'Con Marketing del gimnasio: +10 moral antes de competir.',
+  },
+  alto_riesgo: {
+    id: 'alto_riesgo',
+    name: 'Competición de alto riesgo',
+    entryCost: 0,
+    summary: 'Solo cuentan los campeones; una caída sacude a todo el vestuario.',
+    riskNote: 'Si quedas Eliminado: -10 moral a todos los clientes activos.',
+    rewardNote: '+20 puntos extra de reputación si quedas Campeón.',
+  },
+};
+
+export const INTERNATIONAL_COMP_LIST: InternationalCompConfig[] = Object.values(
+  INTERNATIONAL_COMPS
+);
+
+export const ETHICAL_DILEMMAS: EthicalDilemma[] = [
+  {
+    id: 'dilema_esteroides',
+    title: 'La propuesta en el pasillo',
+    prompt:
+      'Un distribuidor discreto te ofrece «aceleradores» para tu cliente estrella. Asegura que nadie se enterará antes del campeonato.',
+    options: [
+      {
+        id: 'est_aceptar',
+        label: 'Aceptarlo',
+        summary: '+200 pesos, pero daña gravemente tu reputación (-30).',
+        flag: 'atajo_quimico',
+        effects: { dinero: 200, reputacion: -30, criterio: -10 },
+        reportNote: 'Un rumor incómodo sobre atajos químicos ha empezado a correr por el vestuario.',
+      },
+      {
+        id: 'est_rechazar',
+        label: 'Rechazarlo',
+        summary: 'Mantienes el nombre limpio (+10 reputación).',
+        flag: 'juego_limpio',
+        effects: { reputacion: 10, criterio: 6 },
+        reportNote: 'El gimnasio cerró la puerta a cualquier atajo. Los clientes confían más en tu palabra.',
+      },
+      {
+        id: 'est_denunciar',
+        label: 'Denunciarlo',
+        summary: 'Golpe firme (+25 reputación), aunque el entorno se tensa (-5 moral).',
+        flag: 'denuncio_doping',
+        effects: { reputacion: 25, moralAll: -5, criterio: 10 },
+        reportNote: 'Tu denuncia dio la vuelta al circuito nacional. Hay respeto, pero también tensión.',
+      },
+    ],
+  },
+  {
+    id: 'dilema_periodista',
+    title: 'Un periodista curioso',
+    prompt:
+      'Un periodista deportivo te pide acceso exclusivo al vestuario para publicar la historia de tu gimnasio antes de la gran cita.',
+    options: [
+      {
+        id: 'per_sincero',
+        label: 'Ser sincero',
+        summary: 'Hablas de límites reales (+15 reputación, +4 moral al grupo).',
+        flag: 'prensa_honesta',
+        effects: { reputacion: 15, moralAll: 4, criterio: 5 },
+        reportNote: 'La entrevista destacó tu honestidad. Varios clientes se sintieron valorados.',
+      },
+      {
+        id: 'per_vender_humo',
+        label: 'Vender humo',
+        summary: 'Prometes campeones fáciles (+120 pesos, -10 reputación).',
+        flag: 'prensa_exagerada',
+        effects: { dinero: 120, reputacion: -10, moralAll: -4, criterio: -5 },
+        reportNote: 'Los titulares exagerados trajeron curiosidad rápida, pero metieron presión innecesaria.',
+      },
+    ],
+  },
+  {
+    id: 'dilema_familia',
+    title: 'La familia del cliente',
+    prompt:
+      'La familia de uno de tus pupilos te llama preocupada: dicen que el chico solo piensa en el campeonato y apenas duerme.',
+    options: [
+      {
+        id: 'fam_escuchar',
+        label: 'Escuchar a la familia',
+        summary: 'Ajustas la calma en el local (+8 moral a todos, +5 reputación).',
+        flag: 'escucho_familia',
+        effects: { moralAll: 8, reputacion: 5, criterio: 8 },
+        reportNote: 'Bajaste las pulsaciones en la sala tras hablar con la familia. El ambiente es más sano.',
+      },
+      {
+        id: 'fam_ignorar',
+        label: 'Ignorar la llamada',
+        summary: 'Sigues a tu ritmo sin interferencias (-6 moral, -10 reputación).',
+        flag: 'ignoro_familia',
+        effects: { moralAll: -6, reputacion: -10, criterio: -6 },
+        reportNote: 'Decidiste blindar la rutina sin hablar con casa. Algunos clientes se notan más tensos.',
+      },
+    ],
+  },
+  {
+    id: 'dilema_sponsor',
+    title: 'Oferta de sponsor polémico',
+    prompt:
+      'Una marca de bebidas energéticas muy cuestionada te ofrece un contrato rápido para financiar la temporada.',
+    options: [
+      {
+        id: 'spo_aceptar',
+        label: 'Firmar el contrato',
+        summary: '+250 pesos al instante, pero pierdes crédito (-20 reputación).',
+        flag: 'sponsor_polemico',
+        effects: { dinero: 250, reputacion: -20, criterio: -5 },
+        reportNote: 'Las latas del nuevo patrocinador entraron al local. La caja respira, pero tu imagen se resiente.',
+      },
+      {
+        id: 'spo_rechazar',
+        label: 'Rechazar la oferta',
+        summary: 'Sin dinero extra, pero proteges tu legado (+15 reputación).',
+        flag: 'sponsor_rechazado',
+        effects: { reputacion: 15, moralAll: 3, criterio: 7 },
+        reportNote: 'Rechazaste dinero fácil para no traicionar lo que construyó el viejo.',
+      },
+    ],
+  },
+];
+
+export const LEGEND_CLIENTS: LegendClientTemplate[] = [
+  {
+    id: 'heredero',
+    alias: 'El Heredero',
+    nombre: 'Lucas Navarro',
+    edad: 21,
+    arquetipo: 'adolescente_ansioso',
+    objetivoDeclarado: 'competir_nacional',
+    techoReal: 86,
+    historia:
+      'El hijo del viejo dueño regresa años después buscando estar a la altura de la placa de la entrada.',
+    dialogue:
+      '«Mi padre nunca me dejó entrenar aquí. Decía que no estaba listo. Ahora quiero demostrarle que sí.»',
+    rasgosOcultos: ['mucha_voluntad', 'responde_bien_al_volumen'],
+  },
+  {
+    id: 'promesa',
+    alias: 'La Promesa',
+    nombre: 'Valeria Cruz',
+    edad: 18,
+    arquetipo: 'geneticamente_dotado_vago',
+    objetivoDeclarado: 'competir_nacional',
+    techoReal: 94,
+    historia:
+      'Un prodigio físico capaz de dominar cualquier tarima, pero todavía desconfía de los adultos que la guían.',
+    dialogue:
+      '«Me han dicho que soy la mejor de mi generación. Pero yo solo quiero ganar.»',
+    rasgosOcultos: ['talento_natural_definicion', 'se_motiva_con_presion'],
+  },
+  {
+    id: 'regreso',
+    alias: 'El Regreso',
+    nombre: 'Martín Salgado',
+    edad: 33,
+    arquetipo: 'ex_atleta_lesionado',
+    objetivoDeclarado: 'competir_regional',
+    techoReal: 82,
+    historia:
+      'Un antiguo campeón regional que perdió casi todo tras una lesión grave y pide una última oportunidad.',
+    dialogue:
+      '«Perdí todo por una lesión. Me dijeron que no volvería. Aquí estoy.»',
+    rasgosOcultos: ['lesion_cronica_rodilla', 'mucha_voluntad'],
+  },
+];
+
+// ============================================================
+// PATCH: FINAL EVENTS FOR NON-COMPETITIVE OBJECTIVES
+// ============================================================
+
+export const FINAL_EVENTS: Record<NonCompObjectiveId, FinalEventDefinition> = {
+  salud: {
+    eventId: 'ev_final_salud',
+    objectiveId: 'salud',
+    name: 'Revisión médica',
+    article: 'la',
+    readinessThreshold: 70,
+    minSemanas: 6,
+    semanaLimite: 12,
+    narrativeIntro:
+      '{nombre} se sienta en la camilla. El médico mira los análisis y luego a ti. «Vamos a ver qué nos dicen estos números.»',
+    narrativeResult: {
+      cumplido:
+        'Los análisis salen limpios. El médico sonríe: «Nunca había visto a alguien cambiar tanto en tres meses.» {nombre} te mira como si le hubieras dado un año de vida.',
+      parcial:
+        'Los números han mejorado, aunque no todo lo que esperabas. El médico asiente: «Vamos por buen camino, pero aún hay trabajo.» {nombre} se lo toma con calma.',
+      no_cumplido:
+        'Los análisis no son buenos. El médico frunce el ceño. {nombre} baja la mirada. Toca replantear el plan.',
+    },
+  },
+  estetica: {
+    eventId: 'ev_final_estetica',
+    objectiveId: 'estetica',
+    name: 'Sesión de fotos',
+    article: 'la',
+    readinessThreshold: 70,
+    minSemanas: 8,
+    semanaLimite: 12,
+    narrativeIntro:
+      'El fotógrafo ajusta las luces. {nombre} está nervioso, pero se planta delante de la cámara. «Vamos a ver de lo que somos capaces.»',
+    narrativeResult: {
+      cumplido:
+        'Las fotos salen increíbles. {nombre} no se reconoce en la pantalla. «¿Ese soy yo?» Te mira y sonríe de oreja a oreja.',
+      parcial:
+        'Las fotos están bien, aunque {nombre} esperaba más. «Para la próxima temporada...» dice, medio en broma medio en serio.',
+      no_cumplido:
+        'Las fotos no muestran el cambio que {nombre} esperaba. Se queda callado un rato. «Bueno», dice al final, «por algo se empieza.»',
+    },
+  },
+  rehabilitacion: {
+    eventId: 'ev_final_rehabilitacion',
+    objectiveId: 'rehabilitacion',
+    name: 'Test funcional',
+    article: 'el',
+    readinessThreshold: 70,
+    minSemanas: 6,
+    semanaLimite: 12,
+    narrativeIntro:
+      'El fisio pone a {nombre} a hacer pruebas. Flexiones, sentadillas, estabilidad. «Vamos a ver cómo responde esa rodilla.»',
+    narrativeResult: {
+      cumplido:
+        '{nombre} pasa todas las pruebas sin dolor. El fisio asiente: «Puedes volver a entrenar sin miedo.» {nombre} suelta el aire que llevaba meses aguantando.',
+      parcial:
+        'Algunas pruebas salen bien, otras no tanto. El fisio te mira: «Puede volver, pero con cuidado.» {nombre} asiente, algo decepcionado.',
+      no_cumplido:
+        'La rodilla aún no responde. El fisio niega con la cabeza. {nombre} se sienta, derrotado. «Tendremos que seguir trabajando.»',
+    },
+  },
+  autoestima: {
+    eventId: 'ev_final_autoestima',
+    objectiveId: 'autoestima',
+    name: 'Momento personal',
+    article: 'el',
+    readinessThreshold: 70,
+    minSemanas: 6,
+    semanaLimite: 12,
+    narrativeIntro:
+      '{nombre} ha quedado con sus amigos después de meses. Se mira al espejo antes de salir. «¿Crees que estoy bien?»',
+    narrativeResult: {
+      cumplido:
+        '{nombre} llega a casa después de la quedada con una sonrisa que no le cabía en la cara. «Me han dicho que estoy irreconocible. Y yo me lo creí.» Por primera vez en mucho tiempo, se gusta.',
+      parcial:
+        '{nombre} lo pasó bien, aunque seguía algo inseguro. «Me costó, pero salí.» Es un paso, y tú lo sabes.',
+      no_cumplido:
+        '{nombre} canceló la quedada. «No me veo bien», te dijo. Te quedaste pensando que quizá había que haber trabajado más la moral.',
+    },
+  },
+  rendimiento: {
+    eventId: 'ev_final_rendimiento',
+    objectiveId: 'rendimiento',
+    name: 'Prueba de marca',
+    article: 'la',
+    readinessThreshold: 70,
+    minSemanas: 8,
+    semanaLimite: 12,
+    narrativeIntro:
+      'Llegó el día. {nombre} se coloca delante de la barra. «Vamos a ver cuánto he mejorado.»',
+    narrativeResult: {
+      cumplido:
+        '{nombre} levanta la marca que se propuso. La sala se queda en silencio un segundo y luego estalla. {nombre} te busca con la mirada. Lo logró.',
+      parcial:
+        '{nombre} se queda a las puertas de la marca. «Casi», dice, medio sonriendo. Tú sabes que con dos semanas más lo habría conseguido.',
+      no_cumplido:
+        'La marca queda lejos. {nombre} suelta la barra y se sienta. «No era mi día.» Tú sabes que no fue el día, fue el plan.',
+    },
+  },
+};
+

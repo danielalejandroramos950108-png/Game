@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { AlertTriangle, ArrowLeft, ArrowRight } from 'lucide-react';
-import { DIET_LIST, REST_LIST, TRAINING_LIST } from '../game/data';
-import { getWeeklyCost } from '../game/engine';
+import { DIET_LIST, DIET_OPTIONS, REST_LIST, REST_OPTIONS, TRAINING_LIST, TRAINING_OPTIONS } from '../game/data';
 import { calculateGymEconomy } from '../game/phase2';
+import { getDietCostForGym, isFuerzaAltaUnlocked } from '../game/phase3';
 import {
   ClientProfile,
   DietOption,
@@ -52,12 +52,18 @@ export function PlanWeekScreen({
     diet: effectiveDiet,
     rest: effectiveRest,
   };
-  const totalCost = getWeeklyCost(currentDecisions, client.lesionActiva || negativeMoney);
+  const fuerzaAltaAllowed = isFuerzaAltaUnlocked(gym, client);
+  const calcCost = (d: WeeklyDecisions, forcedRestFlag: boolean) =>
+    (forcedRestFlag ? 0 : TRAINING_OPTIONS[d.training].cost) +
+    getDietCostForGym(gym, d.diet, DIET_OPTIONS[d.diet].cost) +
+    REST_OPTIONS[d.rest].cost;
+
+  const totalCost = calcCost(currentDecisions, client.lesionActiva || negativeMoney);
   const projectedBalance = gym.dinero + econ.totalIncome - econ.totalExpenses - totalCost;
   const planBlocked = negativeMoney || projectedBalance < 0;
 
   const costWith = (partial: Partial<WeeklyDecisions>) =>
-    getWeeklyCost(
+    calcCost(
       { ...currentDecisions, ...partial },
       client.lesionActiva || negativeMoney
     );
@@ -138,10 +144,11 @@ export function PlanWeekScreen({
             {TRAINING_LIST.map((opt) => {
               const selected = effectiveTraining === opt.id;
               const lockedByInjury = (client.lesionActiva || negativeMoney) && opt.id !== 'descanso';
+              const lockedByUpgrade = opt.id === 'fuerza_alta' && !fuerzaAltaAllowed;
               const cantAfford =
                 !selected &&
                 gym.dinero + econ.totalIncome - econ.totalExpenses - costWith({ training: opt.id }) < 0;
-              const disabled = lockedByInjury || cantAfford;
+              const disabled = lockedByInjury || lockedByUpgrade || cantAfford;
 
               return (
                 <button
@@ -172,6 +179,8 @@ export function PlanWeekScreen({
                   <p className="text-xs text-[#868696] mt-1.5 leading-snug">
                     {lockedByInjury
                       ? 'No disponible: lesión o falta de caja.'
+                      : lockedByUpgrade
+                      ? 'Requiere mejora «Sala de pesas ampliada».'
                       : cantAfford
                       ? 'No alcanza la caja disponible.'
                       : opt.expectedNote}
@@ -217,7 +226,9 @@ export function PlanWeekScreen({
                         selected ? 'text-[#ff8787]' : 'text-[#9c9ca8]'
                       }`}
                     >
-                      {opt.cost === 0 ? 'Gratis' : `-${opt.cost} pesos`}
+                      {getDietCostForGym(gym, opt.id, opt.cost) === 0
+                        ? 'Gratis'
+                        : `-${getDietCostForGym(gym, opt.id, opt.cost)} pesos`}
                     </span>
                   </div>
                   <p className="text-xs text-[#b4b4c0] mt-1 leading-relaxed">{opt.shortDesc}</p>

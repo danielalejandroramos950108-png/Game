@@ -1,20 +1,31 @@
 import {
   AlertTriangle,
   ArrowRight,
+  Award,
   BookOpen,
   ClipboardList,
+  Crown,
+  Hammer,
   MessageSquare,
+  Save,
   Trophy,
   UserPlus,
 } from 'lucide-react';
 import {
+  ACTS,
   ARCHETYPES,
   DIET_OPTIONS,
+  FINAL_EVENTS,
   OBJECTIVES,
   REST_OPTIONS,
   TRAINING_OPTIONS,
 } from '../game/data';
 import { TOTAL_WEEKS } from '../game/engine';
+import {
+  calculateClientReadiness,
+  EVENT_REWARDS,
+  isNonCompObjective,
+} from '../game/finalEvents';
 import { calculateGymEconomy, getLeagueForReputation } from '../game/phase2';
 import { ActiveTab, ClientProfile, GymState } from '../game/types';
 import { StatBar } from './StatBar';
@@ -24,8 +35,11 @@ interface GymMainScreenProps {
   selectedClient: ClientProfile;
   onSelectClient: (clientId: string) => void;
   onNavigate: (tab: ActiveTab) => void;
+  onOpenSaves: () => void;
   onDismissIntro: () => void;
   onReleaseClient: (clientId: string) => void;
+  onTriggerFinalEvent: (clientId: string) => void;
+  onContinuePreparing: (clientId: string) => void;
 }
 
 export function GymMainScreen({
@@ -33,10 +47,14 @@ export function GymMainScreen({
   selectedClient,
   onSelectClient,
   onNavigate,
+  onOpenSaves,
   onDismissIntro,
   onReleaseClient,
+  onTriggerFinalEvent,
+  onContinuePreparing,
 }: GymMainScreenProps) {
   const league = getLeagueForReputation(gym.reputacionEntrenador);
+  const act = ACTS[gym.currentAct];
   const econ = calculateGymEconomy(gym);
   const activeCount = gym.clientesActivos.filter((c) => !c.finished).length;
   const arch = ARCHETYPES[selectedClient.arquetipo];
@@ -79,52 +97,102 @@ export function GymMainScreen({
       {/* Gym Economy & League Summary Strip */}
       <section
         aria-label="Estado del gimnasio"
-        className="rounded-xl bg-[#19191f] border border-[#2a2a33] p-4 sm:p-5 grid grid-cols-2 lg:grid-cols-4 gap-4"
+        className="rounded-xl bg-[#19191f] border border-[#2a2a33] p-4 sm:p-5 space-y-4"
       >
-        <div className="space-y-0.5">
-          <div className="text-xs text-[#9c9ca8]">Liga · Reputación</div>
-          <div className="font-display text-2xl font-bold text-[#f4f4f6] leading-tight">
-            {league.label}
-            <span className="font-mono-num text-sm font-normal text-[#a8a8b5] ml-2">
-              {gym.reputacionEntrenador}/1000
-            </span>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="space-y-0.5">
+            <div className="text-xs text-[#9c9ca8]">
+              Acto {gym.currentAct} · Liga {league.label}
+            </div>
+            <div className="font-display text-2xl font-bold text-[#f4f4f6] leading-tight">
+              {gym.reputacionEntrenador}
+              <span className="font-mono-num text-sm font-normal text-[#a8a8b5] ml-1">
+                /1000 rep
+              </span>
+            </div>
+            <div className="text-[11px] text-[#8f8f9c] truncate">
+              {gym.currentAct >= 5
+                ? `Temporada ${gym.seasonNumber} · Sem. ${gym.seasonWeek}/24`
+                : act.title.replace(/^Acto \d+ — /, '')}
+            </div>
+          </div>
+
+          <div className="space-y-0.5">
+            <div className="text-xs text-[#9c9ca8]">Caja del gimnasio</div>
+            <div className="font-mono-num text-2xl font-semibold text-[#f4f4f6] leading-tight">
+              {gym.dinero} pesos
+            </div>
+            <div className="text-[11px] font-mono-num text-[#8f8f9c]">
+              XP Entrenador: {gym.coachXp}
+            </div>
+          </div>
+
+          <div className="space-y-0.5">
+            <div className="text-xs text-[#9c9ca8]">Balance semanal</div>
+            <div
+              className={`font-mono-num text-lg font-semibold leading-tight ${
+                econ.netWeekly >= 0 ? 'text-[#69db7c]' : 'text-[#ff6b6b]'
+              }`}
+            >
+              {econ.netWeekly >= 0 ? `+${econ.netWeekly}` : econ.netWeekly} pesos
+            </div>
+            <div className="text-[11px] font-mono-num text-[#8f8f9c]">
+              +{econ.totalIncome} ing · −{econ.totalExpenses} gas
+              {econ.legendBonusIncome > 0 ? ' (+ley.)' : econ.sponsorIncome > 0 ? ' (+pat.)' : ''}
+            </div>
+          </div>
+
+          <div className="space-y-0.5">
+            <div className="text-xs text-[#9c9ca8]">Plantilla activa</div>
+            <div className="font-mono-num text-2xl font-semibold text-[#f4f4f6] leading-tight">
+              {activeCount}/{league.maxClients}
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('disponibles')}
+              className="text-xs text-[#ff8787] hover:text-[#ffa8a8] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{gym.clientesDisponibles.length} disponibles</span>
+            </button>
           </div>
         </div>
 
-        <div className="space-y-0.5">
-          <div className="text-xs text-[#9c9ca8]">Caja del gimnasio</div>
-          <div className="font-mono-num text-2xl font-semibold text-[#f4f4f6] leading-tight">
-            {gym.dinero} pesos
-          </div>
-        </div>
-
-        <div className="space-y-0.5">
-          <div className="text-xs text-[#9c9ca8]">Balance semanal</div>
-          <div
-            className={`font-mono-num text-lg font-semibold leading-tight ${
-              econ.netWeekly >= 0 ? 'text-[#69db7c]' : 'text-[#ff6b6b]'
-            }`}
-          >
-            {econ.netWeekly >= 0 ? `+${econ.netWeekly}` : econ.netWeekly} pesos
-          </div>
-          <div className="text-[11px] font-mono-num text-[#8f8f9c]">
-            +{econ.totalIncome} ing · −{econ.totalExpenses} gas
-            {econ.sponsorIncome > 0 ? ' (incl. patroc.)' : ''}
-          </div>
-        </div>
-
-        <div className="space-y-0.5">
-          <div className="text-xs text-[#9c9ca8]">Plantilla activa</div>
-          <div className="font-mono-num text-2xl font-semibold text-[#f4f4f6] leading-tight">
-            {activeCount}/{league.maxClients}
-          </div>
+        {/* Career quick actions */}
+        <div className="pt-3 border-t border-[#272730] flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => onNavigate('disponibles')}
-            className="text-xs text-[#ff8787] hover:text-[#ffa8a8] inline-flex items-center gap-1 cursor-pointer"
+            onClick={() => onNavigate('mejorar')}
+            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#22222b] hover:bg-[#2c2c38] border border-[#30303b] text-xs font-medium text-[#e4e4ec] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{gym.clientesDisponibles.length} disponibles</span>
+            <Hammer className="w-3.5 h-3.5 text-[#a8a8b5]" aria-hidden="true" />
+            <span>Mejorar ({gym.ownedUpgrades.length}/6)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('especializacion')}
+            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#22222b] hover:bg-[#2c2c38] border border-[#30303b] text-xs font-medium text-[#e4e4ec] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <Award className="w-3.5 h-3.5 text-[#a8a8b5]" aria-hidden="true" />
+            <span>
+              Especialización{gym.specialization ? '' : gym.currentAct >= 3 ? ' (elegir)' : ''}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('leyenda')}
+            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#22222b] hover:bg-[#2c2c38] border border-[#30303b] text-xs font-medium text-[#ffe066] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <Crown className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{gym.isLegendMode ? 'Modo Leyenda' : 'Leyenda'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenSaves}
+            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#22222b] hover:bg-[#2c2c38] border border-[#30303b] text-xs font-medium text-[#b4b4c0] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap sm:ml-auto"
+          >
+            <Save className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Ranura {gym.activeSlot}</span>
           </button>
         </div>
       </section>
@@ -253,8 +321,50 @@ export function GymMainScreen({
             {selectedClient.historia}
           </p>
 
-          {/* Projection indicator from week 6 onward */}
+          {/* Non-competitive final event ready card */}
           {!selectedClient.finished &&
+            isNonCompObjective(selectedClient.objetivoActual) &&
+            selectedClient.listoParaEvento && (
+              <section
+                aria-label="Evento final disponible"
+                className="rounded-xl bg-[#2a1d17] border border-[#b06d2e] p-4 sm:p-5 space-y-3"
+              >
+                <div className="space-y-1">
+                  <div className="text-xs font-medium text-[#ffd43b]">
+                    Preparación: {selectedClient.readiness ?? calculateClientReadiness(selectedClient)}/100
+                  </div>
+                  <p className="text-sm sm:text-base font-semibold text-[#f4f4f6]">
+                    Listo para {FINAL_EVENTS[selectedClient.objetivoActual].name}. ¿Lo hacemos ya
+                    o seguimos preparando?
+                  </p>
+                  {(selectedClient.listoParaEventoSemanas ?? 0) >= 3 && (
+                    <p className="text-xs font-medium text-[#ff8787]">
+                      Está en su mejor momento. Si esperamos más, se estanca.
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onTriggerFinalEvent(selectedClient.id)}
+                    className="flex-1 min-h-[44px] px-4 py-2.5 rounded-lg bg-[#c92a2a] hover:bg-[#e03131] text-white text-sm font-semibold cursor-pointer"
+                  >
+                    Hacer evento esta semana
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onContinuePreparing(selectedClient.id)}
+                    className="flex-1 min-h-[44px] px-4 py-2.5 rounded-lg bg-[#24242d] hover:bg-[#32323d] border border-[#3a3a48] text-sm font-medium text-[#f4f4f6] cursor-pointer"
+                  >
+                    Seguir preparando
+                  </button>
+                </div>
+              </section>
+            )}
+
+          {/* Projection indicator from week 6 onward for competitive goals */}
+          {!selectedClient.finished &&
+            !isNonCompObjective(selectedClient.objetivoActual) &&
             selectedClient.semana >= 6 &&
             selectedClient.currentProjection && (
               <div className="rounded-lg bg-[#22222b] border border-[#343440] px-4 py-3 flex flex-wrap items-baseline justify-between gap-2">
@@ -275,6 +385,21 @@ export function GymMainScreen({
                 </div>
                 <span className="text-xs text-[#9c9ca8]">
                   Estimación aproximada según el ritmo actual
+                </span>
+              </div>
+            )}
+
+          {/* Readiness line for non-competitive goals before threshold */}
+          {!selectedClient.finished &&
+            isNonCompObjective(selectedClient.objetivoActual) &&
+            !selectedClient.listoParaEvento && (
+              <div className="rounded-lg bg-[#22222b] border border-[#343440] px-4 py-3 flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                <span className="text-[#f4f4f6] font-medium">
+                  Objetivo final: {FINAL_EVENTS[selectedClient.objetivoActual].name}
+                </span>
+                <span className="font-mono-num text-[#b4b4c0]">
+                  Preparación: {selectedClient.readiness ?? calculateClientReadiness(selectedClient)}
+                  /100 (mín. sem. {FINAL_EVENTS[selectedClient.objetivoActual].minSemanas})
                 </span>
               </div>
             )}
@@ -335,8 +460,11 @@ export function GymMainScreen({
             <div className="space-y-3 pt-1">
               <div className="rounded-lg bg-[#22222b] p-4 text-sm text-[#e8e8f0] space-y-1">
                 <div className="font-semibold">
-                  Resultado: {selectedClient.finalResult?.tier} (puntuación{' '}
-                  {selectedClient.finalResult?.score})
+                  {selectedClient.eventoFinalResult
+                    ? `${selectedClient.eventoFinalResult.eventName}: ${
+                        EVENT_REWARDS[selectedClient.eventoFinalResult.outcome].label
+                      } (${selectedClient.eventoFinalResult.score}/100)`
+                    : `Resultado: ${selectedClient.finalResult?.tier} (puntuación ${selectedClient.finalResult?.score})`}
                   {selectedClient.finalResult?.reputationEarned
                     ? ` · +${selectedClient.finalResult.reputationEarned} reputación`
                     : ''}
@@ -358,7 +486,7 @@ export function GymMainScreen({
                   onClick={() => onReleaseClient(selectedClient.id)}
                   className="flex-1 min-h-[44px] px-4 py-2.5 rounded-lg bg-[#c92a2a] hover:bg-[#e03131] text-sm font-semibold text-white cursor-pointer"
                 >
-                  Cerrar ciclo y liberar plaza
+                  {selectedClient.eventoFinalResult ? 'Liberar plaza' : 'Reemplazar cliente'}
                 </button>
               </div>
             </div>

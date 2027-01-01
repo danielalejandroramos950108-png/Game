@@ -66,6 +66,9 @@ export type ActiveTab =
   | 'gimnasio'
   | 'disponibles'
   | 'ranking'
+  | 'mejorar'
+  | 'especializacion'
+  | 'leyenda'
   | 'planificar'
   | 'hablar'
   | 'historial'
@@ -291,6 +294,12 @@ export interface LearningSummary {
   keyMoments: KeyMoment[];
   retryNote: string;
   revealedTraits?: HiddenTrait[];
+  eventName?: string;
+  eventScore?: number;
+  eventOutcome?: FinalEventOutcome;
+  cycleEfficiency?: CycleEfficiency;
+  forcedPenaltyNote?: string;
+  signalsNote?: string[];
 }
 
 export interface NegotiationResult {
@@ -382,6 +391,58 @@ export interface ClientProfile {
   finalResult: ChampionshipResult | null;
   learningSummary: LearningSummary | null;
   forcedAhorroNextWeek: boolean;
+  isLegendary?: boolean;
+  legendId?: LegendClientId;
+  legendDialogue?: string;
+  // Dynamic cycle & non-competitive final events
+  readiness?: number;
+  minSemanas?: number;
+  semanaLimiteActual?: number;
+  listoParaEvento?: boolean;
+  listoParaEventoSemanas?: number;
+  extraPrepBonus?: number;
+  eventoFinalResult?: FinalEventResult | null;
+  pendingFinalEventScene?: FinalEventResult | null;
+}
+
+export type NonCompObjectiveId =
+  | 'salud'
+  | 'estetica'
+  | 'rehabilitacion'
+  | 'autoestima'
+  | 'rendimiento';
+
+export type FinalEventOutcome = 'cumplido' | 'parcial' | 'no_cumplido';
+
+export type CycleEfficiency = 'eficiente' | 'normal' | 'lento' | 'forzado';
+
+export interface FinalEventDefinition {
+  eventId: string;
+  objectiveId: NonCompObjectiveId;
+  name: string;
+  article: 'el' | 'la';
+  readinessThreshold: number;
+  minSemanas: number;
+  semanaLimite: number;
+  narrativeIntro: string;
+  narrativeResult: Record<FinalEventOutcome, string>;
+}
+
+export interface FinalEventResult {
+  eventId: string;
+  eventName: string;
+  objectiveId: NonCompObjectiveId;
+  rawScore: number;
+  score: number;
+  outcome: FinalEventOutcome;
+  forced: boolean;
+  efficiency: CycleEfficiency;
+  efficiencyBonusApplied: boolean;
+  reputationEarned: number;
+  xpEarned: number;
+  introText: string;
+  resultText: string;
+  clientName: string;
 }
 
 export interface CandidateClient {
@@ -396,16 +457,178 @@ export interface CandidateClient {
   techoHint: TechoHint;
   personalidad: string;
   weeklyFee: number;
+  isLegendary?: boolean;
+  legendId?: LegendClientId;
+  legendDialogue?: string;
 }
 
 export interface GymEconomySummary {
   totalFees: number;
   sponsorIncome: number;
+  legendBonusIncome: number;
   totalIncome: number;
   baseExpense: number;
   extraClientExpense: number;
   totalExpenses: number;
   netWeekly: number;
+}
+
+export type ActId = 1 | 2 | 3 | 4 | 5;
+
+export interface ActConfig {
+  id: ActId;
+  title: string;
+  leagueId: LeagueId;
+  maxClients: number;
+  placeholderLabel: string;
+  placeholderBg: string;
+  story: string;
+  newArchetypes: string;
+  newLeague: string;
+  newRival: string;
+  newMechanic: string;
+}
+
+export type GymUpgradeId =
+  | 'sala_pesas_ampliada'
+  | 'zona_recuperacion'
+  | 'cocina_gimnasio'
+  | 'despacho_entrenador'
+  | 'sala_fisioterapia'
+  | 'marketing_gimnasio';
+
+export interface GymUpgradeConfig {
+  id: GymUpgradeId;
+  name: string;
+  cost: number;
+  effectLabel: string;
+  description: string;
+}
+
+export type SpecializationBranch = 'cientifico' | 'motivacional' | 'agresivo';
+
+export interface SpecializationNode {
+  id: string;
+  branch: SpecializationBranch;
+  tier: number;
+  name: string;
+  xpCost: number;
+  description: string;
+}
+
+export interface SpecializationBranchConfig {
+  id: SpecializationBranch;
+  name: string;
+  summary: string;
+  corePassive: string;
+  drawback?: string;
+  nodes: SpecializationNode[];
+}
+
+export interface WorldCoachEntry {
+  id: string;
+  name: string;
+  country: string;
+  styleLabel: string;
+  reputation: number;
+  isChampion?: boolean;
+  bio?: string;
+  scoreToBeat?: number;
+}
+
+export interface HallOfFameEntry {
+  id: string;
+  coachLabel: string;
+  dateLabel: string;
+  actReached: ActId;
+  reputation: number;
+  championships: number;
+  bestClientName: string;
+  bestClientScore: number;
+  isLegend: boolean;
+}
+
+export type InternationalCompType = 'viaje' | 'mediatica' | 'alto_riesgo';
+
+export interface InternationalCompConfig {
+  id: InternationalCompType;
+  name: string;
+  entryCost: number;
+  summary: string;
+  riskNote: string;
+  rewardNote: string;
+}
+
+export interface EthicalDilemmaOption {
+  id: string;
+  label: string;
+  summary: string;
+  flag: string;
+  effects: {
+    dinero?: number;
+    reputacion?: number;
+    moralAll?: number;
+    criterio?: number;
+  };
+  reportNote: string;
+}
+
+export interface EthicalDilemma {
+  id: string;
+  title: string;
+  prompt: string;
+  options: EthicalDilemmaOption[];
+}
+
+export type LegendClientId = 'heredero' | 'promesa' | 'regreso';
+
+export interface LegendClientTemplate {
+  id: LegendClientId;
+  alias: string;
+  nombre: string;
+  edad: number;
+  arquetipo: ClientArchetype;
+  objetivoDeclarado: ObjectiveId;
+  techoReal: number;
+  historia: string;
+  dialogue: string;
+  rasgosOcultos: HiddenTrait[];
+}
+
+export interface LegendRecord {
+  bestClients: { name: string; score: number; tier: ChampionshipTier }[];
+  totalChampionships: number;
+  totalReputationEarned: number;
+  runsCompleted: number;
+}
+
+export interface SeasonSummary {
+  seasonNumber: number;
+  clientsCoached: number;
+  championships: number;
+  reputationGained: number;
+  upgradesOwned: number;
+  worldRank: number;
+}
+
+export interface SaveSlotMeta {
+  slot: 1 | 2 | 3;
+  exists: boolean;
+  label: string;
+  act: ActId;
+  leagueLabel: string;
+  reputation: number;
+  dinero: number;
+  semanaGimnasio: number;
+  activeClients: number;
+  isLegendMode: boolean;
+  updatedAt: string;
+}
+
+export interface GlobalCareerMeta {
+  hallOfFame: HallOfFameEntry[];
+  legendModeUnlocked: boolean;
+  legendRecord: LegendRecord;
 }
 
 export interface GymState {
@@ -421,6 +644,39 @@ export interface GymState {
   introSeen: boolean;
   learnedCeilingNote: boolean;
   lastEconomyNote: string | null;
+  // Phase 3 career progression
+  currentAct: ActId;
+  highestActReached: ActId;
+  pendingActTransition: ActId | null;
+  ownedUpgrades: GymUpgradeId[];
+  coachXp: number;
+  specialization: SpecializationBranch | null;
+  specNodesUnlocked: string[];
+  respecUsedInAct: ActId | null;
+  worldRanking: WorldCoachEntry[];
+  hallOfFame: HallOfFameEntry[];
+  pendingEthicalDilemma: EthicalDilemma | null;
+  ethicalFlags: string[];
+  ethicalDilemmasSeen: string[];
+  weeksSinceEthicalDilemma: number;
+  pendingEthicalReportNote: string | null;
+  pendingInternationalComp: boolean;
+  selectedInternationalComp: InternationalCompType | null;
+  internationalCompClientId: string | null;
+  legendModeUnlocked: boolean;
+  isLegendMode: boolean;
+  legendRecord: LegendRecord;
+  championshipsWon: number;
+  bestClientSoFar: { name: string; score: number; tier: ChampionshipTier } | null;
+  seasonNumber: number;
+  seasonWeek: number;
+  seasonClientsCount: number;
+  seasonChampionships: number;
+  seasonRepStart: number;
+  pendingSeasonSummary: SeasonSummary | null;
+  activeSlot: 1 | 2 | 3;
+  hallOfFameRecorded: boolean;
+  worldTitleWon: boolean;
 }
 
 export interface LabLogEntry {
