@@ -1,0 +1,6 @@
+{
+  "name": "El Gimnasio del Viejo",
+  "description": "Simulador narrativo de gestión deportiva donde preparas a Dani durante 12 semanas para salvar el gimnasio de barrio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
